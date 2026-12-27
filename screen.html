@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<body style="margin:0;overflow:hidden;background:#000;font:18px sans-serif;color:#fff">
+<video id="cam" autoplay playsinline muted style="position:fixed;width:100%;height:100%;object-fit:cover"></video>
+<div id="s" style="position:fixed;width:90vw;background:#111;border:3px solid #fff;box-sizing:border-box">
+  <div id="bar" style="background:#06c;padding:14px;text-align:center;touch-action:none">✥ Drag here to move</div>
+  <div style="height:35vh;overflow:auto;padding:8px">
+    <input type="file" accept="video/*" id="f">
+    <video id="m" controls playsinline style="width:100%"></video>
+    <p>Choose a video from your phone.</p>
+    <p>Scroll here.</p><p style="height:30vh">🎬</p><p>The end</p>
+  </div>
+</div>
+<script>
+navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}})
+  .then(x => cam.srcObject = x).catch(e => alert(e.message));
+f.onchange = () => { if (f.files[0]) { m.src = URL.createObjectURL(f.files[0]); m.play(); } };
+let yaw = 0, pit = 0, sy = null, sp = 0, last;
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+function draw() {
+  const k = innerHeight / 1.1, d = sy === null ? 0 : wrap(sy - yaw);
+  s.style.left = innerWidth/2 + d*k - s.offsetWidth/2 + "px";
+  s.style.top = innerHeight/2 - (sp - pit)*k - s.offsetHeight/2 + "px";
+}
+addEventListener("deviceorientation", e => {
+  if (e.beta === null) return;
+  const r = Math.PI/180, a = e.alpha*r, b = e.beta*r, g = e.gamma*r;
+  const x = -(Math.cos(a)*Math.sin(g) + Math.sin(a)*Math.sin(b)*Math.cos(g));
+  const y = -(Math.sin(a)*Math.sin(g) - Math.cos(a)*Math.sin(b)*Math.cos(g));
+  yaw = Math.atan2(x, y);
+  pit = Math.asin(-Math.cos(b)*Math.cos(g));
+  if (sy === null) { sy = yaw; sp = pit; }
+  draw();
+});
+bar.onpointerdown = e => { last = e; bar.setPointerCapture(e.pointerId); };
+bar.onpointermove = e => {
+  if (!last) return;
+  const k = innerHeight / 1.1;
+  if (sy === null) sy = yaw;
+  sy += (e.clientX - last.clientX)/k;
+  sp -= (e.clientY - last.clientY)/k;
+  last = e; draw();
+};
+bar.onpointerup = bar.onpointercancel = () => last = null;
+draw();
+</script>
