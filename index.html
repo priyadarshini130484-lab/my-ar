@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/AR-js-org/AR.js@3.4.5/aframe/build/aframe-ar.js"></script>
+</head>
+<body style="margin:0; overflow:hidden">
+<a-scene embedded arjs vr-mode-ui="enabled: false">
+  <a-marker preset="hiro">
+    <a-entity animation="property: rotation; to: 0 360 0; loop: true; dur: 6000; easing: linear">
+      <a-sphere position="0 0.8 0" radius="0.4" color="blue"></a-sphere>
+      <a-torus position="0 0.8 0" rotation="75 0 0" radius="0.7" radius-tubular="0.03" color="yellow"></a-torus>
+      <a-sphere position="0.9 0.8 0" radius="0.12" color="white"></a-sphere>
+    </a-entity>
+  </a-marker>
+  <a-entity camera></a-entity>
+</a-scene>
+</body>
+</html>
