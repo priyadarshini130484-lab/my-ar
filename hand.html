@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<body style="margin:0;overflow:hidden;background:#000">
+<video id="v" autoplay playsinline muted style="width:100vw;height:100vh;object-fit:cover"></video>
+<div id="p" style="position:fixed;left:25vw;top:30vh;width:50vw;height:25vh;background:#08fa;border:3px solid white;border-radius:16px;color:white;font:24px sans-serif;display:grid;place-items:center">Loading...</div>
+<script type="module">
+import {HandLandmarker, FilesetResolver} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+try {
+  v.srcObject = await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}});
+  await v.play();
+  const files = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  const hands = await HandLandmarker.createFromOptions(files, {
+    baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"},
+    runningMode:"VIDEO", numHands:1});
+  p.textContent = "Pinch me!";
+  function loop(){
+    const h = hands.detectForVideo(v, performance.now()).landmarks[0];
+    if (h) {
+      const s = Math.max(innerWidth/v.videoWidth, innerHeight/v.videoHeight);
+      const X = q => q.x*v.videoWidth*s - (v.videoWidth*s-innerWidth)/2;
+      const Y = q => q.y*v.videoHeight*s - (v.videoHeight*s-innerHeight)/2;
+      const a = h[4], b = h[8];
+      const x = (X(a)+X(b))/2, y = (Y(a)+Y(b))/2;
+      const r = p.getBoundingClientRect();
+      const pinch = Math.hypot(X(a)-X(b), Y(a)-Y(b)) < 50;
+      if (pinch && x>r.left && x<r.right && y>r.top && y<r.bottom) {
+        p.style.left = x - r.width/2 + "px";
+        p.style.top = y - r.height/2 + "px";
+      }
+    }
+    requestAnimationFrame(loop);
+  }
+  loop();
+} catch(e) { p.textContent = e.message; }
+</script>
