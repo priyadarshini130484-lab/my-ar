@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<style>
+body{margin:0;overflow:hidden;background:#000;font:16px sans-serif;color:#fff;user-select:none}
+#cam,#w,#c{position:fixed;inset:0;width:100%;height:100%}
+#cam{object-fit:cover}
+#c{pointer-events:none}
+#s{position:absolute;display:flex;flex-direction:column;background:linear-gradient(135deg,#1b1444ee,#06283dee);border:2px solid #7df;border-radius:18px;overflow:hidden;box-shadow:0 0 30px #3cf;will-change:transform}
+#bar{padding:10px;text-align:center;background:linear-gradient(90deg,#7b2ff7,#0af)}
+#mid{flex:1;display:flex;min-height:0}
+#box{width:32%;overflow:auto;padding:6px}
+#view{flex:1;display:flex;align-items:center;justify-content:center;background:#000;min-width:0}
+#view>*{max-width:100%;max-height:100%}
+#ctl{display:flex;gap:6px;padding:6px}
+button{background:#fff2;color:#fff;border:1px solid #fff6;border-radius:10px;padding:12px;font-size:16px}
+#ctl button{flex:1}
+.hot{outline:4px solid #0f6}
+</style>
+<video id="cam" autoplay playsinline muted></video>
+<div id="w"><div id="s">
+ <div id="bar">✥ CINEMA · pinch here to move</div>
+ <div id="mid">
+  <div id="box"><input type="file" id="f" multiple accept="video/*,image/*" style="width:100%"><div id="list"></div></div>
+  <div id="view">🎬 Choose a video</div>
+ </div>
+ <div id="ctl"><button id="back">⏪</button><button id="pp">⏯</button><button id="fwd">⏩</button><button id="reset">📍 Here</button></div>
+</div></div>
+<canvas id="c"></canvas>
+<div id="msg" style="position:fixed;top:4px;left:4px;background:#000a;padding:4px">Loading...</div>
+<script type="module">
+import {HandLandmarker, FilesetResolver} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+const g=c.getContext("2d"), small=document.createElement("canvas"), sg=small.getContext("2d");
+let F, T, X, Y, Z, N, U, V;
+function size(){
+  c.width=innerWidth; c.height=innerHeight; F=Math.max(innerWidth,innerHeight)/1.3;
+  const wd=Math.min(innerWidth*0.85, innerHeight*1.4), ht=Math.min(innerHeight*0.75, wd*0.62);
+  s.style.cssText=`width:${wd}px;height:${ht}px;left:${(innerWidth-wd)/2}px;top:${(innerHeight-ht)/2}px`;
+}
+addEventListener("resize",size); size();
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const unit=a=>{const l=Math.hypot(...a)||1; return a.map(v=>v/l);};
+function place(n){ N=unit(n); U=unit([N[1],-N[0],0]); V=[U[1]*N[2]-U[2]*N[1], U[2]*N[0]-U[0]*N[2], U[0]*N[1]-U[1]*N[0]]; }
+addEventListener("deviceorientation", e=>{
+  if (e.beta===null) return;
+  const r=Math.PI/180, ca=Math.cos(e.alpha*r), sa=Math.sin(e.alpha*r), cb=Math.cos(e.beta*r), sb=Math.sin(e.beta*r), cg=Math.cos(e.gamma*r), sn=Math.sin(e.gamma*r);
+  const x=[ca*cg-sa*sb*sn, sa*cg+ca*sb*sn, -cb*sn], y=[-sa*cb, ca*cb, sb], z=[ca*sn+sa*sb*cg, sa*sn-ca*sb*cg, cb*cg];
+  const q=(screen.orientation?.angle||0)*r;
+  T=[x.map((v,i)=>v*Math.cos(q)-y[i]*Math.sin(q)), x.map((v,i)=>v*Math.sin(q)+y[i]*Math.cos(q)), z];
+  if (!N) { [X,Y,Z]=T; place(Z.map(v=>-v)); }
+});
+let media=null;
+const toggle=()=>{ if (media?.play) media.paused ? media.play() : media.pause(); };
+pp.onclick=toggle;
+back.onclick=()=>{ if (media?.play) media.currentTime-=10; };
+fwd.onclick=()=>{ if (media?.play) media.currentTime+=10; };
+reset.onclick=()=>{ if (Z) place(Z.map(v=>-v)); };
+function show(file){
+  media?.pause?.();
+  media=document.createElement(file.type.startsWith("video")?"video":"img");
+  media.src=URL.createObjectURL(file); media.playsInline=true;
+  if (media.play) { media.onclick=toggle; media.play().catch(()=>{}); }
+  view.replaceChildren(media);
+}
+f.onchange=()=>{
+  list.replaceChildren(...[...f.files].map(file=>{
+    const b=document.createElement("button");
+    b.textContent=file.name.slice(0,18); b.style.cssText="width:100%;margin:5px 0;padding:18px 4px";
+    b.onclick=()=>show(file); return b;
+  }));
+  if (f.files[0]) show(f.files[0]);
+};
+let hands, p=null, q=null, down=false, grab=null, hot=null, lx=0, ly=0, moved=0, last=0, seen=0, vel=0;
+function find(t){
+  small.width=256; small.height=Math.round(256*cam.videoHeight/cam.videoWidth);
+  sg.drawImage(cam,0,0,small.width,small.height);
+  const h=hands.detectForVideo(small,t).landmarks[0];
+  if (!h) { if (t-seen>350) { p=q=null; down=false; hot?.classList.remove("hot"); } return; }
+  seen=t;
+  const k=Math.max(innerWidth/cam.videoWidth, innerHeight/cam.videoHeight);
+  p=h.map(a=>[a.x*cam.videoWidth*k-(cam.videoWidth*k-innerWidth)/2, a.y*cam.videoHeight*k-(cam.videoHeight*k-innerHeight)/2]);
+  const D=(i,j)=>Math.hypot(p[i][0]-p[j][0], p[i][1]-p[j][1]);
+  const x=(p[4][0]+p[8][0])/2, y=(p[4][1]+p[8][1])/2;
+  const pinch=D(4,8)<D(0,9)*(down?0.65:0.45);
+  const under=document.elementFromPoint(x,y);
+  hot?.classList.remove("hot");
+  hot=under?.closest("button,#bar,video"); hot?.classList.add("hot");
+  if (pinch && !down) { grab=under; moved=0; }
+  else if (pinch) {
+    const dx=x-lx, dy=y-ly; moved+=Math.hypot(dx,dy);
+    if (grab===bar && N) place(N.map((v,i)=>v*F+X[i]*dx-Y[i]*dy));
+    else if (box.contains(grab)) vel=-dy*0.8;
+  }
+  else if (down && moved<50 && s.contains(grab)) grab.closest("button,video")?.click();
+  down=pinch; lx=x; ly=y;
+}
+function draw(t){
+  requestAnimationFrame(draw);
+  if (N) {
+    const a=Math.min(1, 0.15+Math.hypot(...T[2].map((v,i)=>v-Z[i]))*8);
+    const mix=(o,n)=>unit(o.map((v,i)=>v+(n[i]-v)*a));
+    X=mix(X,T[0]); Y=mix(Y,T[1]); Z=mix(Z,T[2]);
+    w.style.perspective=F+"px";
+    const C=N.map(v=>v*F);
+    s.style.visibility=dot(C,Z)<0?"visible":"hidden";
+    s.style.transform=`matrix3d(${dot(U,X)},${-dot(U,Y)},${dot(U,Z)},0,${-dot(V,X)},${dot(V,Y)},${-dot(V,Z)},0,${-dot(N,X)},${dot(N,Y)},${-dot(N,Z)},0,${dot(C,X)},${-dot(C,Y)},${dot(C,Z)+F},1)`;
+  }
+  box.scrollTop+=vel; vel*=0.85;
+  g.clearRect(0,0,c.width,c.height);
+  if (p) {
+    q=q?q.map((a,i)=>[a[0]+(p[i][0]-a[0])*0.45, a[1]+(p[i][1]-a[1])*0.45]):p;
+    g.strokeStyle=down?"#0f6":"#fff"; g.lineWidth=4; g.setLineDash([4,8]);
+    for (const n of [1,5,9,13,17]) {
+      g.beginPath(); g.moveTo(...q[n]);
+      for (let j=1;j<4;j++) g.lineTo(...q[n+j]);
+      g.stroke();
+    }
+  }
+  if (hands && cam.videoWidth && t-last>70) { last=t; find(t); msg.textContent=down?"Pinching ✅":p?"Hand found":"Show your hand"; }
+}
+requestAnimationFrame(draw);
+try {
+  cam.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment", width:{ideal:960}, height:{ideal:540}}});
+  await cam.play();
+  const files=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  hands=await HandLandmarker.createFromOptions(files,{
+    baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task", delegate:"GPU"},
+    runningMode:"VIDEO", numHands:1});
+} catch(e) { msg.textContent=e.message; }
+</script>
